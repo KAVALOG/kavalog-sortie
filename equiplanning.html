@@ -1,0 +1,963 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kavalog Sortie</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --bg:#F7F4EF;--surface:#FFFFFF;--surface2:#F0ECE4;--border:#DDD8CE;--border2:#C8C0B0;
+  --text:#1C1A16;--text2:#6B6456;--text3:#9C9285;--accent:#8B6F47;--accent-light:#F0E8DC;
+  --accent2:#4A7C59;--accent2-light:#E4F0E8;--danger:#B84C4C;--danger-light:#F5E4E4;
+  --warn:#8B7A30;--warn-light:#F5F0D8;--done:#2D6E45;--done-light:#E8F4EC;
+  --col-horse:150px;--col-soins:120px;--col-day:148px;
+}
+*{box-sizing:border-box;margin:0;padding:0;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--text);font-size:14px;min-height:100vh;}
+
+.loader-overlay{position:fixed;inset:0;background:var(--bg);z-index:999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;}
+.spinner{width:32px;height:32px;border:3px solid var(--border);border-top-color:var(--accent);border-radius:50%;animation:spin 0.7s linear infinite;}
+@keyframes spin{to{transform:rotate(360deg);}}
+.loader-msg{font-size:13px;color:var(--text3);}
+.loader-error{color:var(--danger);font-size:13px;text-align:center;max-width:360px;line-height:1.6;padding:0 20px;}
+
+.app-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 16px;display:flex;align-items:center;gap:12px;height:56px;position:sticky;top:0;z-index:100;}
+.app-logo-text{font-size:20px;font-weight:900;color:var(--accent);letter-spacing:1px;}
+.app-logo-sub{font-size:11px;color:var(--text3);letter-spacing:0.5px;border-left:1px solid var(--border);padding-left:8px;white-space:nowrap;}
+.header-sep{flex:1;}
+.header-btn{display:flex;align-items:center;gap:5px;padding:6px 10px;border:1px solid var(--border);border-radius:6px;background:transparent;color:var(--text2);cursor:pointer;font-size:12px;font-family:'DM Sans',sans-serif;transition:all 0.15s;white-space:nowrap;}
+.header-btn:hover{background:var(--surface2);}
+.sync-badge{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--accent2);background:var(--accent2-light);padding:3px 8px;border-radius:4px;}
+.sync-dot{width:7px;height:7px;border-radius:50%;background:var(--accent2);}
+.sync-dot.syncing{background:var(--warn);animation:pulse 1s infinite;}
+@keyframes pulse{0%,100%{opacity:1;}50%{opacity:0.3;}}
+
+.toolbar{background:var(--surface);border-bottom:1px solid var(--border);padding:8px 16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.week-nav{display:flex;align-items:center;gap:6px;}
+.week-btn{width:28px;height:28px;border:1px solid var(--border);border-radius:6px;background:transparent;cursor:pointer;display:flex;align-items:center;justify-content:center;color:var(--text2);font-size:14px;}
+.week-btn:hover{background:var(--surface2);}
+.week-label{font-size:13px;font-weight:500;color:var(--text);white-space:nowrap;}
+.toolbar-sep{width:1px;height:20px;background:var(--border);}
+.filter-select{padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;}
+
+/* PIQUET MULTI-SELECT */
+.piquet-filter{position:relative;display:inline-block;}
+.piquet-filter-btn{padding:5px 8px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text);font-size:12px;cursor:pointer;display:flex;align-items:center;gap:5px;white-space:nowrap;}
+.piquet-filter-btn.active{border-color:var(--accent);background:var(--accent-light);}
+.piquet-dropdown{position:absolute;top:calc(100% + 4px);left:0;background:var(--surface);border:1px solid var(--border);border-radius:8px;box-shadow:0 4px 16px rgba(0,0,0,0.12);z-index:50;min-width:160px;padding:4px 0;display:none;}
+.piquet-dropdown.open{display:block;}
+.piquet-option{display:flex;align-items:center;gap:8px;padding:7px 12px;cursor:pointer;font-size:12px;}
+.piquet-option:hover{background:var(--surface2);}
+.piquet-option input{accent-color:var(--accent);}
+.piquet-dot{width:8px;height:8px;border-radius:2px;flex-shrink:0;}
+
+.main-layout{display:flex;height:calc(100vh - 112px);overflow:hidden;}
+.planning-wrap{flex:1;overflow:hidden;display:flex;flex-direction:column;}
+.table-container{overflow:auto;flex:1;}
+.planning-table{border-collapse:collapse;min-width:100%;}
+
+.planning-table thead th{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:2px solid var(--border2);padding:6px 8px;text-align:center;font-size:11px;font-weight:500;color:var(--text2);white-space:nowrap;}
+.planning-table thead th.col-horse{left:0;z-index:30;background:var(--surface);text-align:left;width:var(--col-horse);min-width:var(--col-horse);border-right:1px solid var(--border2);}
+.planning-table thead th.col-soins{left:var(--col-horse);z-index:30;background:var(--surface);width:var(--col-soins);min-width:var(--col-soins);border-right:2px solid var(--border2);}
+.th-date{font-size:12px;color:var(--text);font-weight:600;}
+.th-day{font-size:10px;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;}
+.th-today{background:var(--accent-light)!important;}
+.th-today .th-date{color:var(--accent);}
+.planning-table tbody tr{border-bottom:1px solid var(--border);}
+.planning-table tbody tr:hover td{background:rgba(139,111,71,0.03);}
+.horse-cell{position:sticky;left:0;background:var(--surface);border-right:1px solid var(--border2);z-index:10;padding:6px 8px;min-width:var(--col-horse);width:var(--col-horse);}
+.soins-cell{position:sticky;left:var(--col-horse);background:var(--surface);border-right:2px solid var(--border2);z-index:10;padding:4px 6px;min-width:var(--col-soins);width:var(--col-soins);vertical-align:top;cursor:pointer;}
+.planning-table tbody tr:hover .horse-cell,.planning-table tbody tr:hover .soins-cell{background:var(--surface2);}
+.horse-name{font-weight:600;font-size:12px;color:var(--text);display:flex;align-items:center;gap:5px;cursor:pointer;}
+.horse-name:hover{color:var(--accent);}
+.horse-piquet{font-size:10px;color:var(--text3);margin-top:1px;}
+.horse-obs-dot{width:6px;height:6px;border-radius:50%;background:var(--warn);cursor:pointer;flex-shrink:0;}
+.soins-tag{display:flex;align-items:center;gap:3px;font-size:10px;padding:2px 5px;border-radius:3px;margin-bottom:2px;}
+.soins-tag.marechal{background:#FFF3E0;color:#E65100;}
+.soins-tag.veto{background:#E8EAF6;color:#3949AB;}
+.soins-tag.obs{background:var(--warn-light);color:var(--warn);}
+.soins-add{font-size:10px;color:var(--border2);cursor:pointer;padding:2px 0;}
+.soins-add:hover{color:var(--accent);}
+
+.day-cell{padding:2px 3px;vertical-align:top;min-width:var(--col-day);width:var(--col-day);border-right:1px solid var(--border);}
+.day-cell.today{background:rgba(139,111,71,0.04);}
+.cell-empty{font-size:16px;color:var(--border);text-align:center;padding:6px 0;line-height:1;display:block;cursor:pointer;}
+.cell-empty:hover{color:var(--accent);}
+.act-line{display:flex;align-items:stretch;margin:2px 0;border-radius:4px;overflow:hidden;font-size:10px;line-height:1;cursor:pointer;transition:filter 0.1s;}
+.act-line:hover{filter:brightness(0.93);}
+.act-line-bar{width:3px;flex-shrink:0;}
+.act-line-body{flex:1;padding:3px 4px;display:flex;flex-direction:column;gap:1px;min-width:0;}
+.act-line-top{display:flex;align-items:center;gap:3px;}
+.act-line-name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1;min-width:0;}
+.act-line-horaire{font-size:9px;opacity:0.7;white-space:nowrap;}
+.act-line-intv{font-size:9px;opacity:0.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.act-done-btn{width:13px;height:13px;border-radius:50%;border:1.5px solid currentColor;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:7px;opacity:0.55;flex-shrink:0;background:transparent;padding:0;}
+.act-done-btn:hover{opacity:1;}
+.act-done-btn.done{background:var(--done);border-color:var(--done);color:#fff;opacity:1;}
+.act-line.is-done{opacity:0.55;}
+.act-line.is-done .act-line-name{text-decoration:line-through;}
+.cell-add-btn{display:block;text-align:center;font-size:13px;color:var(--border);cursor:pointer;padding:2px 0;line-height:1;}
+.cell-add-btn:hover{color:var(--accent);}
+
+.modal-overlay{position:fixed;inset:0;background:rgba(28,26,22,0.5);z-index:200;display:flex;align-items:center;justify-content:center;padding:16px;backdrop-filter:blur(2px);}
+.modal-overlay.hidden{display:none;}
+.modal{background:var(--surface);border-radius:12px;width:100%;max-width:520px;max-height:92vh;overflow-y:auto;box-shadow:0 8px 40px rgba(0,0,0,0.2);}
+.modal-header{padding:16px 20px 12px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--surface);z-index:2;}
+.modal-title{font-size:16px;font-weight:600;}
+.modal-subtitle{font-size:11px;color:var(--text3);margin-top:2px;}
+.modal-close{width:28px;height:28px;border:none;background:transparent;cursor:pointer;font-size:18px;color:var(--text3);border-radius:6px;}
+.modal-close:hover{background:var(--surface2);}
+.modal-body{padding:16px 20px;}
+.modal-footer{padding:12px 20px;border-top:1px solid var(--border);display:flex;gap:8px;justify-content:flex-end;position:sticky;bottom:0;background:var(--surface);}
+
+.form-row{margin-bottom:12px;}
+.form-label{font-size:11px;font-weight:600;color:var(--text2);margin-bottom:4px;display:block;text-transform:uppercase;letter-spacing:0.4px;}
+.form-input,.form-select,.form-textarea{width:100%;padding:8px 10px;border:1px solid var(--border);border-radius:6px;font-size:13px;font-family:'DM Sans',sans-serif;color:var(--text);background:var(--surface);}
+.form-input:focus,.form-select:focus,.form-textarea:focus{outline:none;border-color:var(--accent);}
+.form-textarea{resize:vertical;min-height:58px;}
+.form-row-2{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px;}
+
+.horaire-group{display:flex;gap:6px;flex-wrap:wrap;}
+.horaire-btn{padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:transparent;font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;color:var(--text2);transition:all 0.15s;}
+.horaire-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+.horaire-custom{display:none;margin-top:6px;}
+.horaire-custom.show{display:block;}
+
+.days-grid{display:flex;gap:5px;flex-wrap:wrap;margin-top:4px;}
+.day-check{display:flex;flex-direction:column;align-items:center;gap:3px;cursor:pointer;}
+.day-check input{display:none;}
+.day-check-label{width:34px;height:34px;border-radius:50%;border:1.5px solid var(--border);display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;color:var(--text2);cursor:pointer;transition:all 0.15s;user-select:none;}
+.day-check input:checked+.day-check-label{background:var(--accent);border-color:var(--accent);color:#fff;}
+.day-check-label:hover{border-color:var(--accent);color:var(--accent);}
+.recur-section{background:var(--surface2);border-radius:8px;padding:12px;margin-bottom:12px;}
+
+.btn{padding:7px 14px;border-radius:6px;font-size:13px;font-family:'DM Sans',sans-serif;font-weight:500;cursor:pointer;transition:all 0.15s;border:1px solid transparent;}
+.btn-primary{background:var(--accent);color:#fff;border-color:var(--accent);}
+.btn-primary:hover{background:#7A5E38;}
+.btn-secondary{background:transparent;color:var(--text2);border-color:var(--border);}
+.btn-secondary:hover{background:var(--surface2);}
+.btn-danger{background:var(--danger);color:#fff;border-color:var(--danger);}
+.btn-sm{padding:4px 9px;font-size:11px;}
+.btn-done{background:var(--done);color:#fff;border-color:var(--done);}
+
+.horse-week-panel{position:fixed;right:0;top:0;bottom:0;width:300px;background:var(--surface);border-left:1px solid var(--border);z-index:150;transform:translateX(100%);transition:transform 0.25s ease;overflow-y:auto;}
+.horse-week-panel.open{transform:translateX(0);}
+.panel-header{padding:14px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;position:sticky;top:0;background:var(--surface);}
+.panel-title{font-size:15px;font-weight:600;}
+.panel-close{margin-left:auto;width:26px;height:26px;border:none;background:transparent;cursor:pointer;font-size:16px;color:var(--text3);}
+.panel-day{padding:10px 16px;border-bottom:1px solid var(--border);}
+.panel-day-label{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;margin-bottom:5px;}
+.panel-activity{padding:6px 8px;border-radius:5px;margin-bottom:4px;font-size:11px;}
+
+.params-overlay{position:fixed;inset:0;background:var(--bg);z-index:180;overflow-y:auto;display:none;}
+.params-overlay.open{display:block;}
+.params-header{background:var(--surface);border-bottom:1px solid var(--border);padding:0 20px;height:56px;display:flex;align-items:center;gap:12px;position:sticky;top:0;z-index:10;}
+.params-title{font-size:17px;font-weight:600;}
+.params-tabs{display:flex;border-bottom:1px solid var(--border);background:var(--surface);position:sticky;top:56px;z-index:9;overflow-x:auto;}
+.params-tab{padding:10px 16px;font-size:12px;font-weight:500;color:var(--text3);cursor:pointer;border-bottom:2px solid transparent;transition:all 0.15s;background:none;border-top:none;border-left:none;border-right:none;font-family:'DM Sans',sans-serif;white-space:nowrap;}
+.params-tab.active{color:var(--accent);border-bottom-color:var(--accent);}
+.params-body{max-width:960px;margin:0 auto;padding:20px;}
+.params-section{background:var(--surface);border-radius:10px;border:1px solid var(--border);margin-bottom:20px;overflow:hidden;}
+.params-section-header{padding:12px 16px;border-bottom:1px solid var(--border);display:flex;align-items:center;justify-content:space-between;}
+.params-section-header .section-title{font-size:14px;font-weight:600;}
+.crud-table{width:100%;border-collapse:collapse;}
+.crud-table th{text-align:left;font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--surface2);}
+.crud-table td{padding:8px 14px;border-bottom:1px solid var(--border);font-size:12px;vertical-align:middle;}
+.crud-table tr:last-child td{border-bottom:none;}
+.crud-table tr:hover td{background:rgba(139,111,71,0.03);}
+.crud-table .td-actions{text-align:right;white-space:nowrap;}
+.crud-table .td-actions button{margin-left:5px;}
+.add-row td{background:var(--surface2);padding:8px 14px;border-top:1px solid var(--border);}
+.add-row-grid{display:flex;gap:6px;align-items:center;flex-wrap:wrap;}
+.add-row-grid .form-input,.add-row-grid .form-select{padding:5px 8px;font-size:12px;}
+.add-row-grid .form-input{flex:1;min-width:80px;}
+.sub-tags{display:flex;flex-wrap:wrap;gap:3px;}
+.sub-tag{display:inline-flex;align-items:center;gap:3px;padding:2px 6px;border-radius:4px;background:var(--surface2);border:1px solid var(--border);font-size:10px;color:var(--text2);}
+.sub-tag button{background:none;border:none;cursor:pointer;color:var(--text3);font-size:11px;padding:0;}
+.toggle{width:34px;height:18px;border-radius:9px;background:var(--border2);border:none;cursor:pointer;position:relative;transition:background 0.2s;flex-shrink:0;}
+.toggle.on{background:var(--accent2);}
+.toggle::after{content:'';position:absolute;left:2px;top:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left 0.2s;box-shadow:0 1px 3px rgba(0,0,0,0.2);}
+.toggle.on::after{left:18px;}
+.quota-bar{height:3px;border-radius:2px;background:var(--border);margin-top:3px;overflow:hidden;}
+.quota-fill{height:100%;border-radius:2px;background:var(--accent2);}
+.quota-fill.warn{background:var(--warn);}
+.quota-fill.over{background:var(--danger);}
+.badge{display:inline-block;padding:2px 6px;border-radius:4px;font-size:10px;font-weight:500;}
+.badge-quota-ok{background:var(--accent2-light);color:var(--accent2);}
+.badge-quota-warn{background:var(--warn-light);color:var(--warn);}
+.badge-quota-over{background:var(--danger-light);color:var(--danger);}
+.role-badge{display:inline-block;padding:2px 7px;border-radius:4px;font-size:10px;font-weight:600;color:#fff;}
+.stats-table{width:100%;border-collapse:collapse;font-size:12px;}
+.stats-table th{text-align:left;font-weight:500;color:var(--text2);font-size:11px;padding:6px 8px;border-bottom:1px solid var(--border);}
+.stats-table td{padding:6px 8px;border-bottom:1px solid var(--border);}
+.stats-num{text-align:right;font-weight:500;}
+.notif{position:fixed;bottom:20px;right:20px;background:var(--text);color:#fff;padding:10px 14px;border-radius:8px;font-size:12px;transform:translateY(60px);opacity:0;transition:all 0.2s;z-index:300;}
+.notif.show{transform:translateY(0);opacity:1;}
+.section-divider{font-size:11px;font-weight:600;color:var(--text3);text-transform:uppercase;letter-spacing:0.5px;margin:14px 0 6px;padding-bottom:4px;border-bottom:1px solid var(--border);}
+.print-day-selector{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px;}
+.print-day-btn{padding:6px 12px;border:1px solid var(--border);border-radius:6px;background:transparent;font-size:12px;font-family:'DM Sans',sans-serif;cursor:pointer;color:var(--text2);}
+.print-day-btn.active{background:var(--accent);color:#fff;border-color:var(--accent);}
+
+/* DELETE RECUR MODAL */
+.recur-del-option{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid var(--border);border-radius:8px;margin-bottom:8px;cursor:pointer;transition:border-color 0.15s;}
+.recur-del-option:hover{border-color:var(--accent);background:var(--accent-light);}
+.recur-del-option input{margin-top:2px;accent-color:var(--accent);}
+.recur-del-label{font-weight:500;font-size:13px;}
+.recur-del-desc{font-size:11px;color:var(--text3);margin-top:2px;}
+
+@media(max-width:768px){
+  :root{--col-horse:100px;--col-soins:88px;--col-day:95px;}
+  .app-logo-sub,.sync-badge{display:none;}
+  .header-btn span{display:none;}
+  .modal{max-width:100%;border-radius:12px 12px 0 0;position:fixed;bottom:0;left:0;right:0;max-height:88vh;}
+  .modal-overlay{align-items:flex-end;padding:0;}
+  .horse-week-panel{width:100%;border-radius:12px 12px 0 0;top:auto;height:80vh;}
+  .form-row-2{grid-template-columns:1fr;}
+}
+@media print{
+  .app-header,.toolbar,.modal-overlay,.horse-week-panel,.params-overlay,.notif,.no-print{display:none!important;}
+  .main-layout{height:auto;overflow:visible;}
+  .planning-wrap,.table-container{overflow:visible;}
+  body{background:#fff;}
+  .planning-table thead th,.horse-cell,.soins-cell{position:static;}
+  @page{size:A4 landscape;margin:10mm;}
+}
+</style>
+</head>
+<body>
+
+<div class="loader-overlay" id="loader">
+  <div style="font-size:26px;font-weight:900;color:var(--accent);letter-spacing:2px;">KAVALOG <span style="font-weight:300;color:var(--text3);font-size:16px;letter-spacing:1px">Sortie</span></div>
+  <div class="spinner"></div>
+  <div class="loader-msg" id="loader-msg">Connexion…</div>
+</div>
+
+<header class="app-header">
+  <div class="app-logo-text">KAVALOG</div>
+  <span class="app-logo-sub">Sortie</span>
+  <div class="header-sep"></div>
+  <span class="sync-badge no-print"><span class="sync-dot" id="sync-dot"></span><span id="sync-label">Connecté</span></span>
+  <button class="header-btn no-print" onclick="openPrintModal()">🖨️ <span>Imprimer</span></button>
+  <button class="header-btn no-print" onclick="openStats()">📊 <span>Stats</span></button>
+  <button class="header-btn no-print" onclick="openParams()">⚙️ <span>Paramètres</span></button>
+</header>
+
+<div class="toolbar no-print">
+  <div class="week-nav">
+    <button class="week-btn" onclick="prevWeek()">‹</button>
+    <span class="week-label" id="week-label"></span>
+    <button class="week-btn" onclick="nextWeek()">›</button>
+  </div>
+  <button class="header-btn btn-sm" onclick="goToday()">Auj.</button>
+  <div class="toolbar-sep"></div>
+  <!-- Multi-piquet filter -->
+  <div class="piquet-filter" id="piquet-filter-wrap">
+    <button class="piquet-filter-btn" id="piquet-filter-btn" onclick="togglePiquetDropdown()">
+      📍 <span id="piquet-filter-label">Tous piquets</span> ▾
+    </button>
+    <div class="piquet-dropdown" id="piquet-dropdown"></div>
+  </div>
+  <select class="filter-select" id="filter-activite" onchange="renderTable()"><option value="">Toutes activités</option></select>
+  <select class="filter-select" id="filter-intervenant" onchange="renderTable()"><option value="">Tous intervenants</option></select>
+</div>
+
+<div class="main-layout">
+  <div class="planning-wrap">
+    <div class="table-container">
+      <table class="planning-table">
+        <thead id="table-head"></thead>
+        <tbody id="table-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<div class="horse-week-panel" id="horse-panel">
+  <div class="panel-header">
+    <div><div class="panel-title" id="panel-horse-name"></div><div style="font-size:11px;color:var(--text3)">Semaine en cours</div></div>
+    <button class="panel-close" onclick="closeHorsePanel()">✕</button>
+  </div>
+  <div id="panel-days"></div>
+</div>
+
+<div class="modal-overlay hidden" id="modal-overlay" onclick="closeModalIfOutside(event)">
+  <div class="modal">
+    <div class="modal-header">
+      <div><div class="modal-title" id="modal-title"></div><div class="modal-subtitle" id="modal-subtitle"></div></div>
+      <button class="modal-close" onclick="closeModal()">✕</button>
+    </div>
+    <div class="modal-body" id="modal-body"></div>
+    <div class="modal-footer" id="modal-footer"></div>
+  </div>
+</div>
+
+<div class="params-overlay" id="params-overlay">
+  <div class="params-header">
+    <button class="header-btn" onclick="closeParams()">← Retour</button>
+    <span class="params-title">Paramètres</span>
+  </div>
+  <div class="params-tabs" id="params-tabs"></div>
+  <div class="params-body" id="params-body"></div>
+</div>
+
+<div class="params-overlay" id="stats-overlay">
+  <div class="params-header">
+    <button class="header-btn" onclick="closeStats()">← Retour</button>
+    <span class="params-title">Statistiques</span>
+  </div>
+  <div class="params-body" id="stats-body"></div>
+</div>
+
+<div class="notif" id="notif"></div>
+
+<script>
+const BASE='https://idejjagdztmebnfnwtbs.supabase.co/rest/v1';
+const KEY='sb_publishable_WPqZjZkj3-ApeFynKyrqKQ_banmNSOs';
+const HDR={'apikey':KEY,'Authorization':'Bearer '+KEY,'Content-Type':'application/json','Prefer':'return=representation'};
+
+async function dbGet(t,p=''){const r=await fetch(`${BASE}/${t}?${p}`,{headers:HDR});if(!r.ok){const e=await r.json();throw new Error(e.message||r.statusText);}return r.json();}
+async function dbPost(t,b){const r=await fetch(`${BASE}/${t}`,{method:'POST',headers:HDR,body:JSON.stringify(b)});if(!r.ok){const e=await r.json();throw new Error(e.message||r.statusText);}return r.json();}
+async function dbPatch(t,m,b){const r=await fetch(`${BASE}/${t}?${m}`,{method:'PATCH',headers:{...HDR,'Prefer':'return=minimal'},body:JSON.stringify(b)});if(!r.ok){const e=await r.json();throw new Error(e.message||r.statusText);}}
+async function dbDelete(t,m){const r=await fetch(`${BASE}/${t}?${m}`,{method:'DELETE',headers:HDR});if(!r.ok){const e=await r.json();throw new Error(e.message||r.statusText);}}
+
+let ROLES=[],ACTIVITY_TYPES=[],INTERVENANTS=[],PIQUETS=[],HORSES=[],planning={},soins={};
+let weekOffset=0;
+let selectedPiquets=new Set(); // empty = tous
+const DAY_NAMES=['Dim','Lun','Mar','Mer','Jeu','Ven','Sam'];
+const MONTH_NAMES=['jan','fév','mar','avr','mai','jun','jul','aoû','sep','oct','nov','déc'];
+
+async function init(){
+  setLoader('Connexion…');
+  try{
+    await loadAll();
+    document.getElementById('loader').style.display='none';
+    renderTable();
+    setInterval(async()=>{await loadPlanning();await loadSoins();renderTable();},30000);
+  }catch(e){
+    document.querySelector('#loader .spinner').style.display='none';
+    document.getElementById('loader-msg').innerHTML=`<div class="loader-error">❌ ${e.message}</div>`;
+  }
+}
+function setLoader(m){document.getElementById('loader-msg').textContent=m;}
+
+async function loadAll(){
+  setLoader('Chargement…');
+  const[ro,p,i,a,h]=await Promise.all([
+    dbGet('roles','order=label').catch(()=>[]),
+    dbGet('piquets','order=id'),
+    dbGet('intervenants','order=nom'),
+    dbGet('activity_types','order=label'),
+    dbGet('horses','order=name')
+  ]);
+  ROLES=ro;PIQUETS=p;INTERVENANTS=i;
+  ACTIVITY_TYPES=a.map(x=>({...x,subs:Array.isArray(x.subs)?x.subs:[]}));
+  HORSES=h.map(x=>({...x,quota:x.quota||{}}));
+  if(!PIQUETS.length){setLoader('Initialisation…');await seedDemo();await loadAll();return;}
+  await loadPlanning();await loadSoins();
+  buildPiquetDropdown();
+}
+
+async function loadPlanning(){
+  const rows=await dbGet('planning','order=date');
+  planning={};
+  rows.forEach(r=>{
+    if(!planning[r.horse_id])planning[r.horse_id]={};
+    if(!planning[r.horse_id][r.date])planning[r.horse_id][r.date]=[];
+    planning[r.horse_id][r.date].push({
+      id:r.id,type:r.type,sub:r.sub||'',horaire:r.horaire||'',
+      lieu:r.lieu||'',intervenant:r.intervenant||'',obs:r.obs||'',
+      done:r.done||false,recur_group:r.recur_group||null
+    });
+  });
+}
+
+async function loadSoins(){
+  try{const rows=await dbGet('soins_cheval','order=horse_id');soins={};rows.forEach(r=>{if(!soins[r.horse_id])soins[r.horse_id]=[];soins[r.horse_id].push(r);});}catch(e){soins={};}
+}
+
+async function seedDemo(){
+  try{await dbPost('roles',[{id:'admin',label:'Administrateur',color:'#B84C4C',permissions:{admin:true,lecture_seule:false}},{id:'moniteur',label:'Moniteur',color:'#2D4A8B',permissions:{admin:false,lecture_seule:false}},{id:'soigneur',label:'Soigneur',color:'#2D6E45',permissions:{admin:false,lecture_seule:false}},{id:'proprietaire',label:'Propriétaire',color:'#6B2D8B',permissions:{admin:false,lecture_seule:true}},{id:'autre',label:'Autre',color:'#6B6456',permissions:{admin:false,lecture_seule:false}}]);}catch(e){}
+  await dbPost('piquets',[{id:'A',label:'Piquet A',description:'Boxes 1-10',color:'#8B6F47',active:true},{id:'B',label:'Piquet B',description:'Boxes 11-20',color:'#4A7C59',active:true},{id:'C',label:'Piquet C',description:'Boxes 21-30',color:'#4A6E8B',active:true}]);
+  await dbPost('intervenants',[{id:'marie',nom:'Dupont',prenom:'Marie',label:'Marie Dupont',role:'Moniteur',role_id:'moniteur',active:true},{id:'pierre',nom:'Leroy',prenom:'Pierre',label:'Pierre Leroy',role:'Moniteur',role_id:'moniteur',active:true},{id:'sophie',nom:'Martin',prenom:'Sophie',label:'Sophie Martin',role:'Soigneur',role_id:'soigneur',active:true},{id:'julien',nom:'Roux',prenom:'Julien',label:'Julien Roux',role:'Soigneur',role_id:'soigneur',active:true}]);
+  await dbPost('activity_types',[{id:'marcheur',label:'Marcheur',color:'#2D6E45',bg:'#E8F4EC',subs:['M1','M2','M3','M4'],quota_max:0},{id:'monte',label:'Monté',color:'#2D4A8B',bg:'#E8EEF8',subs:['Dressage','Obstacle','Galop'],quota_max:0},{id:'paddock',label:'Paddock',color:'#8B3D2D',bg:'#F4EBE8',subs:['Paddock 1','Paddock 2','Paddock 3'],quota_max:0},{id:'longe',label:'Longe/Longues rênes',color:'#6B5C2D',bg:'#F4F0E8',subs:['Longe','Longues rênes'],quota_max:0},{id:'soins_act',label:'Soins',color:'#6B2D8B',bg:'#F0E8F4',subs:['Vétérinaire','Ferrure','Vaccin','Divers'],quota_max:0}]);
+  await dbPost('horses',[{id:'h1',name:'Altaïr',piquet:'A',proprietaire:'',obs:'Guêtres au marcheur. Attention genou G.',quota:{marcheur:2,monte:3},active:true},{id:'h2',name:'Belladona',piquet:'A',proprietaire:'',obs:'',quota:{marcheur:2,monte:5},active:true},{id:'h3',name:'Calypso',piquet:'B',proprietaire:'',obs:'Pied droit fragile',quota:{marcheur:3,monte:4},active:true},{id:'h4',name:'Drakkar',piquet:'B',proprietaire:'',obs:'',quota:{marcheur:2,monte:2},active:true},{id:'h5',name:'Émeraude',piquet:'C',proprietaire:'',obs:'',quota:{marcheur:3,monte:3},active:true},{id:'h6',name:'Falco',piquet:'C',proprietaire:'',obs:'',quota:{},active:false}]);
+  const m=getMonday(new Date());const d=off=>{const dd=new Date(m);dd.setDate(m.getDate()+off);return fmtDs(dd);};
+  await dbPost('planning',[{id:uid(),horse_id:'h1',date:d(0),type:'marcheur',sub:'M1',horaire:'Matin',lieu:'Manège',intervenant:'marie',obs:'',done:false,recur_group:null},{id:uid(),horse_id:'h1',date:d(1),type:'monte',sub:'Dressage',horaire:'10:00',lieu:'Grand carré',intervenant:'pierre',obs:'',done:true,recur_group:null},{id:uid(),horse_id:'h2',date:d(0),type:'paddock',sub:'Paddock 1',horaire:'Après-midi',lieu:'Paddock 1',intervenant:'sophie',obs:'',done:false,recur_group:null},{id:uid(),horse_id:'h3',date:d(1),type:'marcheur',sub:'M1',horaire:'Matin',lieu:'',intervenant:'julien',obs:'',done:false,recur_group:null},{id:uid(),horse_id:'h5',date:d(0),type:'monte',sub:'Galop',horaire:'09:00',lieu:'Piste',intervenant:'pierre',obs:'',done:false,recur_group:null}]);
+  try{await dbPost('soins_cheval',[{id:uid(),horse_id:'h1',type:'marechal',date_prevue:'2025-04-15',obs:'Renouvellement fer avant droit'},{id:uid(),horse_id:'h3',type:'veto',date_prevue:null,obs:'Contrôle pied droit à planifier'}]);}catch(e){}
+}
+
+// ===== UTILS =====
+function uid(){return 'id-'+Date.now()+'-'+Math.random().toString(36).substr(2,6);}
+function getMonday(d){const dt=new Date(d),day=dt.getDay();dt.setDate(dt.getDate()-day+(day===0?-6:1));dt.setHours(0,0,0,0);return dt;}
+function getWeekDays(){const m=getMonday(new Date());m.setDate(m.getDate()+weekOffset*7);return Array.from({length:7},(_,i)=>{const d=new Date(m);d.setDate(m.getDate()+i);return d;});}
+function fmtDs(d){return d.toISOString().split('T')[0];}
+function isToday(d){return fmtDs(d)===fmtDs(new Date());}
+function fmtDay(d){return DAY_NAMES[d.getDay()];}
+function fmtDate(d){return d.getDate()+' '+MONTH_NAMES[d.getMonth()];}
+function getAT(id){return ACTIVITY_TYPES.find(a=>a.id===id);}
+function getIntv(id){return INTERVENANTS.find(i=>i.id===id);}
+function getRole(id){return ROLES.find(r=>r.id===id);}
+function setSyncing(v){const dot=document.getElementById('sync-dot'),lbl=document.getElementById('sync-label');dot.className='sync-dot'+(v?' syncing':'');lbl.textContent=v?'Sync…':'Connecté';}
+function prevWeek(){weekOffset--;renderTable();}
+function nextWeek(){weekOffset++;renderTable();}
+function goToday(){weekOffset=0;renderTable();}
+
+// ===== MULTI-PIQUET FILTER =====
+function buildPiquetDropdown(){
+  const dd=document.getElementById('piquet-dropdown');
+  let html=`<div class="piquet-option" onclick="toggleAllPiquets()">
+    <input type="checkbox" id="piq-all" ${selectedPiquets.size===0?'checked':''}>
+    <span>Tous les piquets</span>
+  </div>`;
+  PIQUETS.forEach(p=>{
+    html+=`<div class="piquet-option" onclick="togglePiquetFilter('${p.id}')">
+      <input type="checkbox" id="piq-${p.id}" ${selectedPiquets.has(p.id)?'checked':''}>
+      <span class="piquet-dot" style="background:${p.color}"></span>
+      <span>${p.label}</span>
+    </div>`;
+  });
+  dd.innerHTML=html;
+  updatePiquetLabel();
+}
+
+function togglePiquetDropdown(){
+  const dd=document.getElementById('piquet-dropdown');
+  dd.classList.toggle('open');
+  // close on outside click
+  setTimeout(()=>{
+    const handler=e=>{if(!document.getElementById('piquet-filter-wrap').contains(e.target)){dd.classList.remove('open');document.removeEventListener('click',handler);}};
+    document.addEventListener('click',handler);
+  },0);
+}
+
+function toggleAllPiquets(){
+  selectedPiquets.clear();
+  buildPiquetDropdown();
+  renderTable();
+}
+
+function togglePiquetFilter(id){
+  if(selectedPiquets.has(id)) selectedPiquets.delete(id);
+  else selectedPiquets.add(id);
+  if(selectedPiquets.size===PIQUETS.length) selectedPiquets.clear();
+  buildPiquetDropdown();
+  renderTable();
+}
+
+function updatePiquetLabel(){
+  const btn=document.getElementById('piquet-filter-btn');
+  const lbl=document.getElementById('piquet-filter-label');
+  if(selectedPiquets.size===0){lbl.textContent='Tous piquets';btn.classList.remove('active');}
+  else if(selectedPiquets.size===1){lbl.textContent=PIQUETS.find(p=>p.id==[...selectedPiquets][0])?.label||'1 piquet';btn.classList.add('active');}
+  else{lbl.textContent=selectedPiquets.size+' piquets';btn.classList.add('active');}
+  const allCb=document.getElementById('piq-all');if(allCb)allCb.checked=selectedPiquets.size===0;
+  PIQUETS.forEach(p=>{const cb=document.getElementById('piq-'+p.id);if(cb)cb.checked=selectedPiquets.has(p.id);});
+}
+
+// ===== RENDER =====
+function renderTable(){
+  updatePiquetLabel();
+  const days=getWeekDays();
+  const horses=HORSES.filter(h=>{
+    if(!h.active)return false;
+    if(selectedPiquets.size>0&&!selectedPiquets.has(h.piquet))return false;
+    return true;
+  });
+  const fAct=document.getElementById('filter-activite')?.value||'';
+  const fInt=document.getElementById('filter-intervenant')?.value||'';
+  const d0=days[0],d6=days[5];
+  document.getElementById('week-label').textContent=`${d0.getDate()} ${MONTH_NAMES[d0.getMonth()]} – ${d6.getDate()} ${MONTH_NAMES[d6.getMonth()]} ${d6.getFullYear()}`;
+
+  let head='<tr><th class="col-horse">Cheval</th><th class="col-soins">Soins</th>';
+  days.forEach(d=>{head+=`<th class="${isToday(d)?'th-today':''}"><div class="th-day">${fmtDay(d)}</div><div class="th-date">${fmtDate(d)}</div></th>`;});
+  document.getElementById('table-head').innerHTML=head+'</tr>';
+
+  let body='';
+  for(const h of horses){
+    body+=`<tr>`;
+    body+=`<td class="horse-cell"><div class="horse-name" onclick="openHorsePanel('${h.id}')">${h.name}${h.obs?`<span class="horse-obs-dot" onclick="event.stopPropagation();showObs('${h.id}')"></span>`:''}</div><div class="horse-piquet">Piquet ${h.piquet}</div></td>`;
+    const hSoins=soins[h.id]||[];
+    body+=`<td class="soins-cell" onclick="openSoinsModal('${h.id}')">`;
+    hSoins.forEach(s=>{
+      if(s.type==='marechal')body+=`<div class="soins-tag marechal">🔨 ${s.date_prevue||'—'}</div>`;
+      else if(s.type==='veto')body+=`<div class="soins-tag veto">🩺 Véto</div>`;
+      else if(s.type==='obs')body+=`<div class="soins-tag obs">📝 Note</div>`;
+    });
+    if(!hSoins.length)body+=`<span class="soins-add">+ Soins</span>`;
+    body+=`</td>`;
+    for(const d of days){
+      const ds=fmtDs(d);
+      const acts=(planning[h.id]?.[ds]||[]).filter(a=>(!fAct||a.type===fAct)&&(!fInt||a.intervenant===fInt));
+      body+=`<td class="day-cell${isToday(d)?' today':''}">`;
+      acts.forEach(a=>{
+        const at=getAT(a.type);
+        const intv=getIntv(a.intervenant);
+        const intvShort=intv?intv.prenom||intv.label.split(' ')[0]:'';
+        body+=`<div class="act-line${a.done?' is-done':''}" style="background:${at?.bg||'#eee'}" onclick="openEditActModal('${h.id}','${ds}','${a.id}')">
+          <div class="act-line-bar" style="background:${at?.color||'#333'}"></div>
+          <div class="act-line-body" style="color:${at?.color||'#333'}">
+            <div class="act-line-top">
+              <span class="act-line-name">${at?.label||a.type}${a.sub?' · '+a.sub:''}</span>
+              <span class="act-line-horaire">${a.horaire||''}</span>
+              <button class="act-done-btn${a.done?' done':''}" onclick="event.stopPropagation();toggleDone('${h.id}','${ds}','${a.id}')">${a.done?'✓':''}</button>
+            </div>
+            ${intvShort?`<div class="act-line-intv">👤 ${intvShort}</div>`:''}
+          </div>
+        </div>`;
+      });
+      body+=`<span class="cell-add-btn" onclick="openAddActModal('${h.id}','${ds}')">+</span>`;
+      body+=`</td>`;
+    }
+    body+=`</tr>`;
+  }
+  document.getElementById('table-body').innerHTML=body;
+  populateFilters();
+}
+
+function populateFilters(){
+  const fa=document.getElementById('filter-activite');
+  if(fa.options.length<=1)ACTIVITY_TYPES.forEach(a=>{const o=document.createElement('option');o.value=a.id;o.textContent=a.label;fa.appendChild(o);});
+  const fi=document.getElementById('filter-intervenant');
+  if(fi.options.length<=1)INTERVENANTS.forEach(i=>{const o=document.createElement('option');o.value=i.id;o.textContent=i.label;fi.appendChild(o);});
+}
+
+// ===== TOGGLE DONE =====
+async function toggleDone(hid,ds,aid){
+  const a=(planning[hid]?.[ds]||[]).find(x=>x.id===aid);if(!a)return;
+  a.done=!a.done;setSyncing(true);await dbPatch('planning','id=eq.'+aid,{done:a.done});setSyncing(false);
+  renderTable();showNotif(a.done?'✓ Réalisée':'↩ Non réalisée');
+}
+
+// ===== HORAIRE WIDGET =====
+function buildHoraireWidget(val){
+  val=val||'Matin';
+  const isCustom=!['Matin','Après-midi','Journée'].includes(val);
+  return `<div class="form-row">
+    <label class="form-label">Horaire</label>
+    <div class="horaire-group">
+      <button type="button" class="horaire-btn${val==='Matin'?' active':''}" id="hbtn-matin" onclick="selectHoraire('Matin')">🌅 Matin</button>
+      <button type="button" class="horaire-btn${val==='Après-midi'?' active':''}" id="hbtn-am" onclick="selectHoraire('Après-midi')">☀️ Après-midi</button>
+      <button type="button" class="horaire-btn${val==='Journée'?' active':''}" id="hbtn-jour" onclick="selectHoraire('Journée')">🌤️ Journée</button>
+      <button type="button" class="horaire-btn${isCustom?' active':''}" id="hbtn-custom" onclick="selectHoraire('custom')">🕐 Préciser</button>
+    </div>
+    <div class="horaire-custom${isCustom?' show':''}" id="horaire-custom-row">
+      <input class="form-input" type="time" id="na-heure" value="${isCustom?val:'08:00'}" style="margin-top:6px;max-width:140px">
+    </div>
+  </div>`;
+}
+
+function selectHoraire(val){
+  window._selectedHoraire=val;
+  ['matin','am','jour','custom'].forEach(k=>document.getElementById('hbtn-'+k)?.classList.remove('active'));
+  const map={'Matin':'matin','Après-midi':'am','Journée':'jour','custom':'custom'};
+  document.getElementById('hbtn-'+(map[val]||'custom'))?.classList.add('active');
+  document.getElementById('horaire-custom-row').className='horaire-custom'+(val==='custom'?' show':'');
+}
+
+function getHoraireValue(){
+  const v=window._selectedHoraire||'Matin';
+  if(v==='custom')return document.getElementById('na-heure')?.value||'08:00';
+  return v;
+}
+
+// ===== RECURRENCE WIDGET =====
+function buildRecurWidget(dayOfWeek){
+  const labels=['L','M','M','J','V','S','D'],vals=[1,2,3,4,5,6,0];
+  const checks=labels.map((d,i)=>`<label class="day-check">
+    <input type="checkbox" name="recur-day" value="${vals[i]}" ${vals[i]===dayOfWeek?'checked':''}>
+    <span class="day-check-label">${d}</span>
+  </label>`).join('');
+  return `<div class="recur-section">
+    <div class="form-label" style="margin-bottom:6px">📅 Répétition</div>
+    <div class="days-grid">${checks}</div>
+    <div class="form-row-2" style="margin-top:10px;margin-bottom:0">
+      <div><label class="form-label">Date de fin</label><input class="form-input" type="date" id="recur-end"></div>
+      <div style="display:flex;align-items:flex-end"><span style="font-size:11px;color:var(--text3);line-height:1.4">Vide = semaine affichée seulement</span></div>
+    </div>
+  </div>`;
+}
+
+function getSelectedDays(){return [...document.querySelectorAll('input[name="recur-day"]:checked')].map(x=>parseInt(x.value));}
+
+// ===== FORM BUILDER =====
+function buildActForm(pre={}){
+  const{type='',sub='',horaire='Matin',lieu='',intervenant='',obs='',dayOfWeek=1}=pre;
+  const at=getAT(type);
+  let html='';
+  html+=`<div class="form-row"><label class="form-label">Type d'activité *</label><select class="form-select" id="na-type" onchange="updateSubs()"><option value="">— Choisir —</option>`;
+  ACTIVITY_TYPES.forEach(a=>{html+=`<option value="${a.id}"${a.id===type?' selected':''}>${a.label}</option>`;});
+  html+='</select></div>';
+  html+=`<div class="form-row" id="sub-row" style="${at&&at.subs.length?'':'display:none'}"><label class="form-label">Sous-activité</label><select class="form-select" id="na-sub">`;
+  if(at)at.subs.forEach(s=>{html+=`<option value="${s}"${s===sub?' selected':''}>${s}</option>`;});
+  html+='</select></div>';
+  html+=buildHoraireWidget(horaire);
+  html+=`<div class="form-row-2">
+    <div><label class="form-label">Lieu</label><input class="form-input" type="text" id="na-lieu" value="${lieu}" placeholder="Manège…"></div>
+    <div><label class="form-label">Intervenant</label><select class="form-select" id="na-intv"><option value="">— Choisir —</option>
+    ${INTERVENANTS.map(i=>`<option value="${i.id}"${i.id===intervenant?' selected':''}>${i.label}</option>`).join('')}
+    </select></div>
+  </div>`;
+  html+=`<div class="form-row"><label class="form-label">Observation</label><textarea class="form-textarea" id="na-obs" placeholder="Remarque…">${obs}</textarea></div>`;
+  html+=buildRecurWidget(dayOfWeek);
+  window._selectedHoraire=horaire;
+  return html;
+}
+
+function updateSubs(){
+  const at=getAT(document.getElementById('na-type').value);
+  const row=document.getElementById('sub-row'),sel=document.getElementById('na-sub');
+  if(at&&at.subs.length){sel.innerHTML=at.subs.map(s=>`<option value="${s}">${s}</option>`).join('');row.style.display='block';}
+  else row.style.display='none';
+}
+
+// ===== MODALS =====
+let curHorse=null,curDate=null;
+
+function openAddActModal(hid,ds){
+  curHorse=hid;curDate=ds;
+  const h=HORSES.find(x=>x.id===hid),d=new Date(ds);
+  document.getElementById('modal-title').textContent='Ajouter — '+h.name;
+  document.getElementById('modal-subtitle').textContent=`${DAY_NAMES[d.getDay()]} ${fmtDate(d)}`;
+  document.getElementById('modal-body').innerHTML=buildActForm({dayOfWeek:d.getDay()});
+  document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="addActFromModal()">Ajouter</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+function openEditActModal(hid,ds,aid){
+  const a=(planning[hid]?.[ds]||[]).find(x=>x.id===aid);if(!a)return;
+  curHorse=hid;curDate=ds;
+  const h=HORSES.find(x=>x.id===hid),d=new Date(ds);
+  document.getElementById('modal-title').textContent='Modifier — '+h.name;
+  document.getElementById('modal-subtitle').textContent=`${DAY_NAMES[d.getDay()]} ${fmtDate(d)}`;
+  document.getElementById('modal-body').innerHTML=buildActForm({type:a.type,sub:a.sub,horaire:a.horaire,lieu:a.lieu,intervenant:a.intervenant,obs:a.obs,dayOfWeek:d.getDay()});
+  // Footer with delete options
+  const hasRecur=!!a.recur_group;
+  document.getElementById('modal-footer').innerHTML=`
+    <button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light);margin-right:auto" onclick="${hasRecur?`openDeleteRecurModal('${hid}','${ds}','${aid}','${a.recur_group}')`:`deleteActNow('${hid}','${ds}','${aid}')`}">🗑 Supprimer${hasRecur?' …':''}</button>
+    <button class="btn btn-secondary" onclick="closeModal()">Annuler</button>
+    <button class="btn btn-primary" onclick="saveEditAct('${hid}','${ds}','${aid}')">Enregistrer</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+async function saveEditAct(hid,ds,aid){
+  const type=document.getElementById('na-type').value;if(!type){showNotif('Choisissez un type');return;}
+  const upd={type,sub:document.getElementById('na-sub')?.value||'',horaire:getHoraireValue(),lieu:document.getElementById('na-lieu').value,intervenant:document.getElementById('na-intv').value,obs:document.getElementById('na-obs').value};
+  setSyncing(true);
+  try{
+    await dbPatch('planning','id=eq.'+aid,upd);
+    const a=(planning[hid]?.[ds]||[]).find(x=>x.id===aid);if(a)Object.assign(a,upd);
+    setSyncing(false);closeModal();renderTable();showNotif('Mis à jour ✓');
+  }catch(e){setSyncing(false);showNotif('❌ '+e.message);}
+}
+
+async function deleteActNow(hid,ds,aid){
+  if(!confirm('Supprimer cette activité ?'))return;
+  setSyncing(true);await dbDelete('planning','id=eq.'+aid);
+  if(planning[hid]?.[ds])planning[hid][ds]=planning[hid][ds].filter(a=>a.id!==aid);
+  setSyncing(false);closeModal();renderTable();showNotif('Supprimée');
+}
+
+// ===== DELETE RECURRENCE MODAL =====
+function openDeleteRecurModal(hid,ds,aid,recurGroup){
+  document.getElementById('modal-title').textContent='Supprimer l\'activité récurrente';
+  document.getElementById('modal-subtitle').textContent='Choisissez ce que vous souhaitez supprimer';
+  document.getElementById('modal-body').innerHTML=`
+    <label class="recur-del-option">
+      <input type="radio" name="recur-del" value="one" checked>
+      <div><div class="recur-del-label">Cette occurrence uniquement</div><div class="recur-del-desc">Supprime seulement le ${fmtDay(new Date(ds))} ${fmtDate(new Date(ds))}</div></div>
+    </label>
+    <label class="recur-del-option">
+      <input type="radio" name="recur-del" value="future">
+      <div><div class="recur-del-label">Cette occurrence et les suivantes</div><div class="recur-del-desc">Supprime toutes les occurrences à partir du ${fmtDate(new Date(ds))}</div></div>
+    </label>
+    <label class="recur-del-option">
+      <input type="radio" name="recur-del" value="all">
+      <div><div class="recur-del-label">Toutes les occurrences</div><div class="recur-del-desc">Supprime l'activité récurrente entière</div></div>
+    </label>`;
+  document.getElementById('modal-footer').innerHTML=`
+    <button class="btn btn-secondary" onclick="closeModal()">Annuler</button>
+    <button class="btn btn-danger" onclick="confirmDeleteRecur('${hid}','${ds}','${aid}','${recurGroup}')">Supprimer</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+
+async function confirmDeleteRecur(hid,ds,aid,recurGroup){
+  const mode=document.querySelector('input[name="recur-del"]:checked')?.value||'one';
+  setSyncing(true);
+  try{
+    if(mode==='one'){
+      await dbDelete('planning','id=eq.'+aid);
+      if(planning[hid]?.[ds])planning[hid][ds]=planning[hid][ds].filter(a=>a.id!==aid);
+    } else if(mode==='future'){
+      await dbDelete('planning',`recur_group=eq.${recurGroup}&date=gte.${ds}`);
+      // Remove from local state
+      Object.keys(planning).forEach(hid2=>{
+        Object.keys(planning[hid2]).forEach(d=>{
+          if(d>=ds)planning[hid2][d]=planning[hid2][d].filter(a=>a.recur_group!==recurGroup);
+        });
+      });
+    } else {
+      await dbDelete('planning','recur_group=eq.'+recurGroup);
+      Object.keys(planning).forEach(hid2=>{
+        Object.keys(planning[hid2]).forEach(d=>{
+          planning[hid2][d]=planning[hid2][d].filter(a=>a.recur_group!==recurGroup);
+        });
+      });
+    }
+    setSyncing(false);closeModal();renderTable();showNotif('Supprimé ✓');
+  }catch(e){setSyncing(false);showNotif('❌ '+e.message);}
+}
+
+// ===== ADD WITH RECURRENCE =====
+async function addActFromModal(){
+  const type=document.getElementById('na-type').value;if(!type){showNotif('Choisissez un type');return;}
+  const horaire=getHoraireValue();
+  const sub=document.getElementById('na-sub')?.value||'';
+  const lieu=document.getElementById('na-lieu').value;
+  const intervenant=document.getElementById('na-intv').value;
+  const obs=document.getElementById('na-obs').value;
+  const selectedDays=getSelectedDays();
+  const endDateStr=document.getElementById('recur-end')?.value;
+
+  let dates=[];
+  const recurGroup=uid(); // shared group id for all occurrences
+  if(selectedDays.length===0){
+    dates=[curDate];
+  } else {
+    const startDate=getWeekDays()[0];
+    const endDate=endDateStr?new Date(endDateStr):getWeekDays()[6];
+    let cur=new Date(startDate);
+    while(cur<=endDate){
+      if(selectedDays.includes(cur.getDay()))dates.push(fmtDs(cur));
+      cur.setDate(cur.getDate()+1);
+    }
+    if(dates.length===0)dates=[curDate];
+  }
+
+  const isRecurring=dates.length>1;
+  const rows=dates.map(date=>({id:uid(),horse_id:curHorse,date,type,sub,horaire,lieu,intervenant,obs,done:false,recur_group:isRecurring?recurGroup:null}));
+  setSyncing(true);
+  try{
+    await dbPost('planning',rows);
+    rows.forEach(r=>{
+      if(!planning[r.horse_id])planning[r.horse_id]={};
+      if(!planning[r.horse_id][r.date])planning[r.horse_id][r.date]=[];
+      planning[r.horse_id][r.date].push({...r});
+    });
+    setSyncing(false);closeModal();renderTable();
+    showNotif(`${rows.length} activité${rows.length>1?'s':''} ajoutée${rows.length>1?'s':''} ✓`);
+  }catch(e){setSyncing(false);showNotif('❌ '+e.message);}
+}
+
+function closeModal(){document.getElementById('modal-overlay').classList.add('hidden');}
+function closeModalIfOutside(e){if(e.target===document.getElementById('modal-overlay'))closeModal();}
+
+// ===== HORSE PANEL =====
+function openHorsePanel(hid){
+  const h=HORSES.find(x=>x.id===hid);
+  document.getElementById('panel-horse-name').textContent=h.name;
+  let html='';
+  getWeekDays().forEach(d=>{
+    const ds=fmtDs(d),acts=planning[hid]?.[ds]||[];
+    html+=`<div class="panel-day"><div class="panel-day-label">${fmtDay(d)} ${fmtDate(d)}</div>`;
+    if(!acts.length)html+=`<div style="font-size:11px;color:var(--text3);font-style:italic">Aucune activité</div>`;
+    acts.forEach(a=>{const at=getAT(a.type),intv=getIntv(a.intervenant);
+      html+=`<div class="panel-activity" style="background:${at?.bg||'#eee'};color:${at?.color||'#333'}">
+        <div style="font-weight:500">${a.done?'✓ ':''} ${at?.label||a.type}${a.sub?' · '+a.sub:''} ${a.recur_group?'🔁':''}</div>
+        <div style="font-size:10px;color:var(--text3);margin-top:1px">${a.horaire||''} ${intv?'· '+intv.label:''} ${a.lieu?'· '+a.lieu:''}</div>
+      </div>`;
+    });
+    html+=`</div>`;
+  });
+  document.getElementById('panel-days').innerHTML=html;
+  document.getElementById('horse-panel').classList.add('open');
+}
+function closeHorsePanel(){document.getElementById('horse-panel').classList.remove('open');}
+
+// ===== SOINS =====
+function openSoinsModal(hid){
+  const h=HORSES.find(x=>x.id===hid);
+  const hSoins=soins[hid]||[];
+  document.getElementById('modal-title').textContent='Soins — '+h.name;
+  document.getElementById('modal-subtitle').textContent='Maréchal · Vétérinaire · Observations';
+  const mar=hSoins.find(s=>s.type==='marechal')||{};
+  const veto=hSoins.find(s=>s.type==='veto')||{};
+  const obsG=hSoins.find(s=>s.type==='obs')||{};
+  document.getElementById('modal-body').innerHTML=`
+    <div class="section-divider">🔨 Maréchal</div>
+    <div class="form-row-2">
+      <div><label class="form-label">Date prévue</label><input class="form-input" type="date" id="s-mar-date" value="${mar.date_prevue||''}"></div>
+      <div><label class="form-label">Observation</label><input class="form-input" id="s-mar-obs" value="${mar.obs||''}" placeholder="Renouvellement…"></div>
+    </div>
+    <div class="section-divider">🩺 Vétérinaire</div>
+    <div class="form-row"><label class="form-label">Notes</label><textarea class="form-textarea" id="s-veto-obs" placeholder="Suivi, traitements, rdv…">${veto.obs||''}</textarea></div>
+    <div class="section-divider">📝 Observation générale</div>
+    <div class="form-row"><textarea class="form-textarea" id="s-obs-gen" placeholder="Comportement, alimentation…">${obsG.obs||''}</textarea></div>`;
+  document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="saveSoins('${hid}')">Enregistrer</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+async function saveSoins(hid){
+  setSyncing(true);
+  const hSoins=soins[hid]||[];
+  const up=async(type,date_prevue,obs)=>{const ex=hSoins.find(s=>s.type===type);if(ex)await dbPatch('soins_cheval','id=eq.'+ex.id,{date_prevue:date_prevue||null,obs});else{const r={id:uid(),horse_id:hid,type,date_prevue:date_prevue||null,obs};await dbPost('soins_cheval',r);}};
+  const md=document.getElementById('s-mar-date').value,mo=document.getElementById('s-mar-obs').value;
+  const vo=document.getElementById('s-veto-obs').value,og=document.getElementById('s-obs-gen').value;
+  if(md||mo)await up('marechal',md,mo);
+  if(vo)await up('veto',null,vo);
+  if(og)await up('obs',null,og);
+  await loadSoins();setSyncing(false);closeModal();renderTable();showNotif('Soins enregistrés ✓');
+}
+
+// ===== OBS =====
+function showObs(hid){
+  const h=HORSES.find(x=>x.id===hid);
+  document.getElementById('modal-title').textContent='Observations — '+h.name;
+  document.getElementById('modal-body').innerHTML=`<div style="padding:10px;background:var(--warn-light);border-radius:8px;color:var(--warn);font-size:13px;line-height:1.6">📌 ${h.obs||'Aucune'}</div><div class="form-row" style="margin-top:12px"><label class="form-label">Modifier</label><textarea class="form-textarea" id="obs-edit">${h.obs||''}</textarea></div>`;
+  document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Fermer</button><button class="btn btn-primary" onclick="saveObs('${hid}')">Enregistrer</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+}
+async function saveObs(hid){const obs=document.getElementById('obs-edit').value;setSyncing(true);await dbPatch('horses','id=eq.'+hid,{obs});HORSES.find(x=>x.id===hid).obs=obs;setSyncing(false);closeModal();renderTable();showNotif('Observation mise à jour ✓');}
+
+// ===== PRINT =====
+function openPrintModal(){
+  const days=getWeekDays();
+  document.getElementById('modal-title').textContent='Imprimer / PDF';
+  document.getElementById('modal-subtitle').textContent='Choisissez la période';
+  let html=`<div class="print-day-selector">
+    <button class="print-day-btn active" id="pbtn-semaine" onclick="selectPrint('semaine')">📅 Semaine</button>
+    ${days.map((d,i)=>`<button class="print-day-btn" id="pbtn-day-${i}" onclick="selectPrint('day-${i}')">${fmtDay(d)} ${fmtDate(d)}</button>`).join('')}
+  </div>
+  <div class="form-row"><label class="form-label">Orientation</label>
+    <select class="form-select" id="print-orient"><option value="landscape">Paysage</option><option value="portrait">Portrait</option></select>
+  </div>`;
+  document.getElementById('modal-body').innerHTML=html;
+  document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="doPrint()">🖨️ Imprimer</button>`;
+  document.getElementById('modal-overlay').classList.remove('hidden');
+  window._printSelection='semaine';
+}
+function selectPrint(val){window._printSelection=val;document.querySelectorAll('.print-day-btn').forEach(b=>b.classList.remove('active'));document.getElementById(val==='semaine'?'pbtn-semaine':'pbtn-'+val)?.classList.add('active');}
+function doPrint(){
+  const days=getWeekDays(),sel=window._printSelection||'semaine';
+  let printDays=sel.startsWith('day-')?[days[parseInt(sel.split('-')[1])]]:days;
+  const horses=HORSES.filter(h=>h.active&&(selectedPiquets.size===0||selectedPiquets.has(h.piquet)));
+  let html=`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>Kavalog</title><style>body{font-family:Arial,sans-serif;font-size:11px;}h1{font-size:15px;color:#8B6F47;margin-bottom:3px;}.sub{font-size:10px;color:#9C9285;margin-bottom:10px;}table{border-collapse:collapse;width:100%;}th{background:#F0ECE4;padding:5px 6px;text-align:center;font-size:10px;border:1px solid #DDD8CE;}th.hc{text-align:left;}td{padding:3px 5px;border:1px solid #DDD8CE;vertical-align:top;}.hc{font-weight:700;font-size:11px;background:#FAFAFA;}.sc{background:#FAFAFA;font-size:9px;}.act{padding:2px 4px;border-radius:3px;margin-bottom:2px;font-size:10px;border-left:3px solid #888;}.done{text-decoration:line-through;opacity:0.55;}.it{font-size:9px;opacity:0.7;}.st{font-size:9px;padding:1px 4px;border-radius:2px;margin-bottom:1px;}.mar{background:#FFF3E0;color:#E65100;}.vt{background:#E8EAF6;color:#3949AB;}.logo{font-size:20px;font-weight:900;color:#8B6F47;letter-spacing:1px;}@page{size:A4 ${document.getElementById('print-orient')?.value||'landscape'};margin:10mm;}</style></head><body>`;
+  html+=`<div class="logo">KAVALOG <span style="font-size:12px;font-weight:400;color:#9C9285">Sortie</span></div>`;
+  html+=`<div class="sub">Planning — `;
+  if(sel==='semaine')html+=`Semaine du ${printDays[0].getDate()} ${MONTH_NAMES[printDays[0].getMonth()]} au ${printDays[printDays.length-1].getDate()} ${MONTH_NAMES[printDays[printDays.length-1].getMonth()]} ${printDays[0].getFullYear()}`;
+  else html+=`${fmtDay(printDays[0])} ${fmtDate(printDays[0])} ${printDays[0].getFullYear()}`;
+  html+=`</div><table><thead><tr><th class="hc">Cheval</th><th class="sc">Soins</th>`;
+  printDays.forEach(d=>{html+=`<th>${fmtDay(d)}<br>${fmtDate(d)}</th>`;});
+  html+=`</tr></thead><tbody>`;
+  horses.forEach(h=>{
+    html+=`<tr><td class="hc">${h.name}<br><span style="font-size:9px;color:#9C9285">Piquet ${h.piquet}</span></td>`;
+    const hSoins=soins[h.id]||[];
+    html+=`<td class="sc">`;
+    hSoins.forEach(s=>{if(s.type==='marechal')html+=`<div class="st mar">🔨 ${s.date_prevue||'—'}</div>`;else if(s.type==='veto')html+=`<div class="st vt">🩺 ${(s.obs||'').substring(0,30)}</div>`;});
+    html+=`</td>`;
+    printDays.forEach(d=>{
+      const ds=fmtDs(d),acts=planning[h.id]?.[ds]||[];
+      html+=`<td>`;
+      acts.forEach(a=>{const at=getAT(a.type),intv=getIntv(a.intervenant);html+=`<div class="act${a.done?' done':''}" style="border-left-color:${at?.color||'#888'};background:${at?.bg||'#eee'}">${at?.label||a.type}${a.sub?' · '+a.sub:''}<br><span class="it">${a.horaire||''} ${intv?'· '+intv.label:''}</span></div>`;});
+      html+=`</td>`;
+    });
+    html+=`</tr>`;
+  });
+  html+=`</tbody></table></body></html>`;
+  const w=window.open('','_blank','width=1100,height=700');w.document.write(html);w.document.close();setTimeout(()=>w.print(),500);closeModal();
+}
+
+// ===== STATS =====
+function openStats(){
+  const allDays=[];for(let w=-4;w<=0;w++){const m=getMonday(new Date());m.setDate(m.getDate()+w*7);for(let d=0;d<7;d++){const dd=new Date(m);dd.setDate(m.getDate()+d);allDays.push(fmtDs(dd));}}
+  const stats={};HORSES.filter(h=>h.active).forEach(h=>{stats[h.id]={};ACTIVITY_TYPES.forEach(at=>{stats[h.id][at.id]=0;});allDays.forEach(ds=>{(planning[h.id]?.[ds]||[]).forEach(a=>{stats[h.id][a.type]=(stats[h.id][a.type]||0)+1;});});});
+  const si={};INTERVENANTS.forEach(i=>{si[i.id]={};ACTIVITY_TYPES.forEach(at=>{si[i.id][at.id]=0;});HORSES.forEach(h=>{allDays.forEach(ds=>{(planning[h.id]?.[ds]||[]).filter(a=>a.intervenant===i.id).forEach(a=>{si[i.id][a.type]=(si[i.id][a.type]||0)+1;});});});});
+  let html='<div class="params-section"><div class="params-section-header"><span class="section-title">Activités par cheval (5 sem.)</span></div><div class="params-section-body"><table class="stats-table"><thead><tr><th>Cheval</th>';
+  ACTIVITY_TYPES.forEach(at=>{html+=`<th>${at.label}</th>`;});html+='<th>Total</th></tr></thead><tbody>';
+  HORSES.filter(h=>h.active).forEach(h=>{let tot=0;ACTIVITY_TYPES.forEach(at=>{tot+=stats[h.id][at.id];});html+=`<tr><td><strong>${h.name}</strong></td>`;ACTIVITY_TYPES.forEach(at=>{html+=`<td class="stats-num">${stats[h.id][at.id]||'–'}</td>`;});html+=`<td class="stats-num"><strong>${tot}</strong></td></tr>`;});
+  html+='</tbody></table></div></div>';
+  html+='<div class="params-section"><div class="params-section-header"><span class="section-title">Activités par intervenant</span></div><div class="params-section-body"><table class="stats-table"><thead><tr><th>Intervenant</th>';
+  ACTIVITY_TYPES.forEach(at=>{html+=`<th>${at.label}</th>`;});html+='<th>Total</th></tr></thead><tbody>';
+  INTERVENANTS.forEach(i=>{let tot=0;ACTIVITY_TYPES.forEach(at=>{tot+=si[i.id][at.id];});html+=`<tr><td>${i.label}</td>`;ACTIVITY_TYPES.forEach(at=>{html+=`<td class="stats-num">${si[i.id][at.id]||'–'}</td>`;});html+=`<td class="stats-num"><strong>${tot}</strong></td></tr>`;});
+  html+='</tbody></table></div></div>';
+  document.getElementById('stats-body').innerHTML=html;document.getElementById('stats-overlay').classList.add('open');
+}
+function closeStats(){document.getElementById('stats-overlay').classList.remove('open');}
+
+// ===== PARAMS =====
+let paramsTab='roles';
+function openParams(){renderParamsTabs();renderParamsTab(paramsTab);document.getElementById('params-overlay').classList.add('open');}
+function closeParams(){document.getElementById('params-overlay').classList.remove('open');renderTable();}
+function renderParamsTabs(){
+  const tabs=[{id:'roles',label:'🎖️ Rôles'},{id:'intervenants',label:'👤 Intervenants'},{id:'activites',label:'🏇 Activités'},{id:'piquets',label:'📍 Piquets'},{id:'chevaux',label:'🐴 Chevaux'}];
+  document.getElementById('params-tabs').innerHTML=tabs.map(t=>`<button class="params-tab ${paramsTab===t.id?'active':''}" onclick="switchParamsTab('${t.id}')">${t.label}</button>`).join('');
+}
+function switchParamsTab(tab){paramsTab=tab;renderParamsTabs();renderParamsTab(tab);}
+function renderParamsTab(tab){
+  const b=document.getElementById('params-body');
+  if(tab==='roles')b.innerHTML=renderRolesTable();
+  else if(tab==='intervenants')b.innerHTML=renderIntervenantsTable();
+  else if(tab==='activites')b.innerHTML=renderActivitesTable();
+  else if(tab==='piquets')b.innerHTML=renderPiquetsTable();
+  else if(tab==='chevaux')b.innerHTML=renderChevauxTable();
+}
+
+// ---- RÔLES ----
+function renderRolesTable(){
+  let h=`<div class="params-section"><div class="params-section-header"><span class="section-title">Rôles</span><span style="font-size:11px;color:var(--text3)">${ROLES.length} rôle(s)</span></div><div class="params-section-body"><table class="crud-table"><thead><tr><th></th><th>Libellé</th><th>Admin</th><th>Lecture seule</th><th></th></tr></thead><tbody>`;
+  ROLES.forEach((r,idx)=>{const p=r.permissions||{};h+=`<tr><td><span class="role-badge" style="background:${r.color||'#888'}">${r.label[0]}</span></td><td><strong>${r.label}</strong></td><td><button class="toggle ${p.admin?'on':''}" onclick="toggleRolePerm(${idx},'admin')"></button></td><td><button class="toggle ${p.lecture_seule?'on':''}" onclick="toggleRolePerm(${idx},'lecture_seule')"></button></td><td class="td-actions"><button class="btn btn-secondary btn-sm" onclick="editRole(${idx})">Modifier</button><button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light)" onclick="delRole(${idx})">✕</button></td></tr>`;});
+  h+=`</tbody><tfoot><tr class="add-row"><td colspan="5"><div class="add-row-grid"><input class="form-input" id="nr-label" placeholder="Libellé *" style="max-width:160px"><input type="color" class="form-input" id="nr-color" value="#8B6F47" style="width:38px;padding:2px 3px;height:32px;cursor:pointer"><button class="btn btn-primary btn-sm" onclick="addRole()">+ Ajouter</button></div></td></tr></tfoot></table></div></div>`;
+  return h;
+}
+async function addRole(){const label=document.getElementById('nr-label').value.trim();if(!label){showNotif('Libellé obligatoire');return;}const color=document.getElementById('nr-color').value;const row={id:label.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,''),label,color,permissions:{admin:false,lecture_seule:false}};setSyncing(true);try{await dbPost('roles',row);ROLES.push(row);renderParamsTab('roles');showNotif('Rôle ajouté ✓');}catch(e){showNotif('❌ '+e.message);}setSyncing(false);}
+async function toggleRolePerm(idx,perm){const r=ROLES[idx];const p={...(r.permissions||{})};p[perm]=!p[perm];setSyncing(true);await dbPatch('roles','id=eq.'+r.id,{permissions:p});ROLES[idx].permissions=p;setSyncing(false);renderParamsTab('roles');}
+async function delRole(idx){if(!confirm('Supprimer ?'))return;await dbDelete('roles','id=eq.'+ROLES[idx].id);ROLES.splice(idx,1);renderParamsTab('roles');showNotif('Supprimé');}
+function editRole(idx){const r=ROLES[idx];document.getElementById('modal-title').textContent='Modifier le rôle';document.getElementById('modal-body').innerHTML=`<div class="form-row"><label class="form-label">Libellé *</label><input class="form-input" id="er-label" value="${r.label}"></div><div class="form-row"><label class="form-label">Couleur</label><input type="color" class="form-input" id="er-color" value="${r.color||'#888'}" style="height:38px;padding:2px 4px;cursor:pointer"></div>`;document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="saveRole(${idx})">Enregistrer</button>`;document.getElementById('modal-overlay').classList.remove('hidden');}
+async function saveRole(idx){const label=document.getElementById('er-label').value.trim();if(!label){showNotif('Libellé obligatoire');return;}const upd={label,color:document.getElementById('er-color').value};setSyncing(true);await dbPatch('roles','id=eq.'+ROLES[idx].id,upd);ROLES[idx]={...ROLES[idx],...upd};setSyncing(false);closeModal();renderParamsTab('roles');showNotif('Mis à jour ✓');}
+
+// ---- INTERVENANTS ----
+function renderIntervenantsTable(){
+  let h=`<div class="params-section"><div class="params-section-header"><span class="section-title">Intervenants</span><span style="font-size:11px;color:var(--text3)">${INTERVENANTS.length}</span></div><div class="params-section-body"><table class="crud-table"><thead><tr><th>#</th><th>Nom</th><th>Prénom</th><th>Rôle</th><th>Actif</th><th></th></tr></thead><tbody>`;
+  INTERVENANTS.forEach((i,idx)=>{const role=getRole(i.role_id);h+=`<tr><td style="color:var(--text3)">${idx+1}</td><td>${i.nom}</td><td>${i.prenom||''}</td><td>${role?`<span class="role-badge" style="background:${role.color}">${role.label}</span>`:`<span style="font-size:11px;color:var(--text3)">${i.role||'—'}</span>`}</td><td><button class="toggle ${i.active?'on':''}" onclick="toggleIntervenant(${idx})"></button></td><td class="td-actions"><button class="btn btn-secondary btn-sm" onclick="editIntervenant(${idx})">Modifier</button><button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light)" onclick="delIntervenant(${idx})">✕</button></td></tr>`;});
+  h+=`</tbody><tfoot><tr class="add-row"><td colspan="6"><div class="add-row-grid"><input class="form-input" id="ni-nom" placeholder="Nom *" style="max-width:120px"><input class="form-input" id="ni-prenom" placeholder="Prénom" style="max-width:120px"><select class="form-select" id="ni-role" style="max-width:140px"><option value="">Rôle…</option>${ROLES.map(r=>`<option value="${r.id}">${r.label}</option>`).join('')}</select><button class="btn btn-primary btn-sm" onclick="addIntervenant()">+ Ajouter</button></div></td></tr></tfoot></table></div></div>`;
+  return h;
+}
+async function addIntervenant(){const nom=document.getElementById('ni-nom').value.trim();if(!nom){showNotif('Nom obligatoire');return;}const prenom=document.getElementById('ni-prenom').value.trim(),role_id=document.getElementById('ni-role').value;const role=getRole(role_id);const row={id:'i'+Date.now(),nom,prenom,label:prenom?prenom+' '+nom:nom,role:role?.label||'',role_id,active:true};setSyncing(true);try{await dbPost('intervenants',row);INTERVENANTS.push(row);renderParamsTab('intervenants');showNotif('Ajouté ✓');}catch(e){showNotif('❌ '+e.message);}setSyncing(false);}
+async function toggleIntervenant(idx){INTERVENANTS[idx].active=!INTERVENANTS[idx].active;await dbPatch('intervenants','id=eq.'+INTERVENANTS[idx].id,{active:INTERVENANTS[idx].active});renderParamsTab('intervenants');}
+async function delIntervenant(idx){if(!confirm('Supprimer ?'))return;await dbDelete('intervenants','id=eq.'+INTERVENANTS[idx].id);INTERVENANTS.splice(idx,1);renderParamsTab('intervenants');showNotif('Supprimé');}
+function editIntervenant(idx){const i=INTERVENANTS[idx];document.getElementById('modal-title').textContent='Modifier l\'intervenant';document.getElementById('modal-body').innerHTML=`<div class="form-row-2"><div><label class="form-label">Nom *</label><input class="form-input" id="ei-nom" value="${i.nom}"></div><div><label class="form-label">Prénom</label><input class="form-input" id="ei-prenom" value="${i.prenom||''}"></div></div><div class="form-row"><label class="form-label">Rôle</label><select class="form-select" id="ei-role"><option value="">—</option>${ROLES.map(r=>`<option value="${r.id}"${i.role_id===r.id?' selected':''}>${r.label}</option>`).join('')}</select></div>`;document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="saveIntervenant(${idx})">Enregistrer</button>`;document.getElementById('modal-overlay').classList.remove('hidden');}
+async function saveIntervenant(idx){const nom=document.getElementById('ei-nom').value.trim();if(!nom){showNotif('Nom obligatoire');return;}const prenom=document.getElementById('ei-prenom').value.trim(),role_id=document.getElementById('ei-role').value;const role=getRole(role_id);const upd={nom,prenom,label:prenom?prenom+' '+nom:nom,role:role?.label||'',role_id};setSyncing(true);await dbPatch('intervenants','id=eq.'+INTERVENANTS[idx].id,upd);INTERVENANTS[idx]={...INTERVENANTS[idx],...upd};setSyncing(false);closeModal();renderParamsTab('intervenants');showNotif('Mis à jour ✓');}
+
+// ---- ACTIVITÉS ----
+const CP=[{bg:'#E8F4EC',color:'#2D6E45'},{bg:'#E8EEF8',color:'#2D4A8B'},{bg:'#F4EBE8',color:'#8B3D2D'},{bg:'#F4F0E8',color:'#6B5C2D'},{bg:'#F0E8F4',color:'#6B2D8B'},{bg:'#E8F4F8',color:'#2D6B8B'},{bg:'#F8F0E8',color:'#8B6B2D'},{bg:'#F4E8F0',color:'#8B2D6B'}];
+function renderActivitesTable(){let h=`<div class="params-section"><div class="params-section-header"><span class="section-title">Types d'activités</span></div><div class="params-section-body"><table class="crud-table"><thead><tr><th></th><th>Libellé</th><th>Sous-activités</th><th>Quota/sem.</th><th></th></tr></thead><tbody>`;ACTIVITY_TYPES.forEach((at,idx)=>{const st=at.subs.map((s,si)=>`<span class="sub-tag">${s}<button onclick="removeSubAct(${idx},${si})">×</button></span>`).join('');h+=`<tr><td><span style="width:10px;height:10px;border-radius:50%;background:${at.color};display:inline-block"></span></td><td><strong>${at.label}</strong></td><td><div class="sub-tags">${st}<button class="btn btn-secondary btn-sm" style="padding:1px 5px;font-size:10px" onclick="addSubAct(${idx})">+</button></div></td><td><input type="number" min="0" max="99" value="${at.quota_max||''}" placeholder="—" class="form-input" style="width:52px;padding:3px 6px;text-align:center" onchange="setActQuota(${idx},this.value)"></td><td class="td-actions"><button class="btn btn-secondary btn-sm" onclick="editActivite(${idx})">Modifier</button><button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light)" onclick="delActivite(${idx})">✕</button></td></tr>`;});h+=`</tbody><tfoot><tr class="add-row"><td colspan="5"><div class="add-row-grid"><input class="form-input" id="na2-label" placeholder="Libellé *" style="max-width:160px"><select class="form-select" id="na2-color" style="max-width:130px">${CP.map((c,i)=>`<option value="${i}">Couleur ${i+1}</option>`).join('')}</select><button class="btn btn-primary btn-sm" onclick="addActivite()">+ Ajouter</button></div></td></tr></tfoot></table></div></div>`;return h;}
+async function addActivite(){const label=document.getElementById('na2-label').value.trim();if(!label){showNotif('Libellé obligatoire');return;}const c=CP[parseInt(document.getElementById('na2-color').value)];const row={id:label.toLowerCase().replace(/\s+/g,'_').replace(/[^a-z0-9_]/g,''),label,color:c.color,bg:c.bg,subs:[],quota_max:0,web:false};setSyncing(true);await dbPost('activity_types',row);ACTIVITY_TYPES.push(row);setSyncing(false);renderParamsTab('activites');showNotif('Ajoutée ✓');}
+async function delActivite(idx){if(!confirm('Supprimer ?'))return;await dbDelete('activity_types','id=eq.'+ACTIVITY_TYPES[idx].id);ACTIVITY_TYPES.splice(idx,1);renderParamsTab('activites');showNotif('Supprimée');}
+function editActivite(idx){const at=ACTIVITY_TYPES[idx];document.getElementById('modal-title').textContent='Modifier l\'activité';document.getElementById('modal-body').innerHTML=`<div class="form-row"><label class="form-label">Libellé *</label><input class="form-input" id="ea-label" value="${at.label}"></div><div class="form-row-2"><div><label class="form-label">Fond</label><input type="color" class="form-input" id="ea-bg" value="${at.bg}" style="height:38px;padding:2px 4px;cursor:pointer"></div><div><label class="form-label">Texte</label><input type="color" class="form-input" id="ea-color" value="${at.color}" style="height:38px;padding:2px 4px;cursor:pointer"></div></div>`;document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="saveActivite(${idx})">Enregistrer</button>`;document.getElementById('modal-overlay').classList.remove('hidden');}
+async function saveActivite(idx){const label=document.getElementById('ea-label').value.trim();if(!label){showNotif('Libellé obligatoire');return;}const upd={label,bg:document.getElementById('ea-bg').value,color:document.getElementById('ea-color').value};setSyncing(true);await dbPatch('activity_types','id=eq.'+ACTIVITY_TYPES[idx].id,upd);ACTIVITY_TYPES[idx]={...ACTIVITY_TYPES[idx],...upd};setSyncing(false);closeModal();renderParamsTab('activites');showNotif('Mis à jour ✓');}
+async function addSubAct(idx){const n=prompt('Nom de la sous-activité :');if(!n?.trim())return;ACTIVITY_TYPES[idx].subs.push(n.trim());setSyncing(true);await dbPatch('activity_types','id=eq.'+ACTIVITY_TYPES[idx].id,{subs:ACTIVITY_TYPES[idx].subs});setSyncing(false);renderParamsTab('activites');}
+async function removeSubAct(idx,si){ACTIVITY_TYPES[idx].subs.splice(si,1);await dbPatch('activity_types','id=eq.'+ACTIVITY_TYPES[idx].id,{subs:ACTIVITY_TYPES[idx].subs});renderParamsTab('activites');}
+async function setActQuota(idx,val){ACTIVITY_TYPES[idx].quota_max=parseInt(val)||0;await dbPatch('activity_types','id=eq.'+ACTIVITY_TYPES[idx].id,{quota_max:ACTIVITY_TYPES[idx].quota_max});}
+
+// ---- PIQUETS ----
+function renderPiquetsTable(){const counts={};PIQUETS.forEach(p=>{counts[p.id]=HORSES.filter(h=>h.piquet===p.id&&h.active).length;});let h=`<div class="params-section"><div class="params-section-header"><span class="section-title">Piquets</span></div><div class="params-section-body"><table class="crud-table"><thead><tr><th></th><th>ID</th><th>Libellé</th><th>Description</th><th>Chevaux</th><th>Actif</th><th></th></tr></thead><tbody>`;PIQUETS.forEach((p,idx)=>{h+=`<tr><td><span style="width:10px;height:10px;border-radius:3px;background:${p.color};display:inline-block"></span></td><td><code style="font-size:11px;background:var(--surface2);padding:1px 5px;border-radius:3px">${p.id}</code></td><td><strong>${p.label}</strong></td><td style="color:var(--text2)">${p.description||'—'}</td><td style="text-align:center"><span style="font-size:11px;padding:1px 8px;border-radius:8px;background:var(--surface2);font-weight:500">${counts[p.id]||0}</span></td><td><button class="toggle ${p.active?'on':''}" onclick="togglePiquet(${idx})"></button></td><td class="td-actions"><button class="btn btn-secondary btn-sm" onclick="editPiquet(${idx})">Modifier</button><button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light)" onclick="delPiquet(${idx})">✕</button></td></tr>`;});h+=`</tbody><tfoot><tr class="add-row"><td colspan="7"><div class="add-row-grid"><input class="form-input" id="np-id" placeholder="ID" style="max-width:55px;text-transform:uppercase"><input class="form-input" id="np-label" placeholder="Libellé *" style="max-width:140px"><input class="form-input" id="np-desc" placeholder="Description" style="max-width:160px"><input type="color" class="form-input" id="np-color" value="#8B6F47" style="width:38px;padding:2px 3px;height:32px;cursor:pointer"><button class="btn btn-primary btn-sm" onclick="addPiquet()">+ Ajouter</button></div></td></tr></tfoot></table></div></div>`;return h;}
+async function addPiquet(){const id=document.getElementById('np-id').value.trim().toUpperCase(),label=document.getElementById('np-label').value.trim();if(!id||!label){showNotif('ID et libellé obligatoires');return;}if(PIQUETS.find(p=>p.id===id)){showNotif('ID existe déjà');return;}const row={id,label,description:document.getElementById('np-desc').value.trim(),color:document.getElementById('np-color').value,active:true};setSyncing(true);await dbPost('piquets',row);PIQUETS.push(row);setSyncing(false);renderParamsTab('piquets');showNotif('Ajouté ✓');}
+async function togglePiquet(idx){PIQUETS[idx].active=!PIQUETS[idx].active;await dbPatch('piquets','id=eq.'+PIQUETS[idx].id,{active:PIQUETS[idx].active});renderParamsTab('piquets');}
+async function delPiquet(idx){if(!confirm('Supprimer ?'))return;await dbDelete('piquets','id=eq.'+PIQUETS[idx].id);PIQUETS.splice(idx,1);renderParamsTab('piquets');showNotif('Supprimé');}
+function editPiquet(idx){const p=PIQUETS[idx];document.getElementById('modal-title').textContent='Modifier le piquet';document.getElementById('modal-body').innerHTML=`<div class="form-row-2"><div><label class="form-label">ID</label><input class="form-input" value="${p.id}" disabled style="opacity:0.6"></div><div><label class="form-label">Libellé *</label><input class="form-input" id="ep-label" value="${p.label}"></div></div><div class="form-row"><label class="form-label">Description</label><input class="form-input" id="ep-desc" value="${p.description||''}"></div><div class="form-row"><label class="form-label">Couleur</label><input type="color" class="form-input" id="ep-color" value="${p.color}" style="height:38px;padding:2px 4px;cursor:pointer"></div>`;document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="savePiquet(${idx})">Enregistrer</button>`;document.getElementById('modal-overlay').classList.remove('hidden');}
+async function savePiquet(idx){const label=document.getElementById('ep-label').value.trim();if(!label){showNotif('Libellé obligatoire');return;}const upd={label,description:document.getElementById('ep-desc').value.trim(),color:document.getElementById('ep-color').value};setSyncing(true);await dbPatch('piquets','id=eq.'+PIQUETS[idx].id,upd);PIQUETS[idx]={...PIQUETS[idx],...upd};setSyncing(false);closeModal();renderParamsTab('piquets');showNotif('Mis à jour ✓');}
+async function changeHorsePiquet(hi,newId){HORSES[hi].piquet=newId;await dbPatch('horses','id=eq.'+HORSES[hi].id,{piquet:newId});showNotif(`${HORSES[hi].name} → ${PIQUETS.find(p=>p.id===newId)?.label}`);}
+
+// ---- CHEVAUX ----
+function renderChevauxTable(){let h=`<div class="params-section"><div class="params-section-header"><span class="section-title">Chevaux & équidés</span><span style="font-size:11px;color:var(--text3)">${HORSES.filter(x=>x.active).length} actif(s) / ${HORSES.length} total</span></div><div class="params-section-body"><table class="crud-table"><thead><tr><th>Nom</th><th>Piquet</th><th>Propriétaire</th><th>Observation</th><th>Actif</th><th></th></tr></thead><tbody>`;HORSES.forEach((x,idx)=>{h+=`<tr><td><strong>${x.name}</strong></td><td><select class="form-select" style="max-width:110px" onchange="changeHorsePiquet(${idx},this.value)">${PIQUETS.map(p=>`<option value="${p.id}" ${x.piquet===p.id?'selected':''}>${p.label}</option>`).join('')}</select></td><td style="color:var(--text2);font-size:11px">${x.proprietaire||'—'}</td><td>${x.obs?`<span style="font-size:10px;color:var(--warn);cursor:pointer" onclick="showObs('${x.id}')">📌 ${x.obs.substring(0,25)}…</span>`:`<span style="font-size:10px;color:var(--text3)">—</span>`}</td><td><button class="toggle ${x.active?'on':''}" onclick="toggleHorse(${idx})"></button></td><td class="td-actions"><button class="btn btn-secondary btn-sm" onclick="editCheval(${idx})">Modifier</button><button class="btn btn-sm" style="background:var(--danger-light);color:var(--danger);border-color:var(--danger-light)" onclick="delCheval(${idx})">✕</button></td></tr>`;});h+=`</tbody><tfoot><tr class="add-row"><td colspan="6"><div class="add-row-grid"><input class="form-input" id="nh-name" placeholder="Nom *" style="max-width:140px"><select class="form-select" id="nh-piquet" style="max-width:110px">${PIQUETS.map(p=>`<option value="${p.id}">${p.label}</option>`).join('')}</select><input class="form-input" id="nh-proprio" placeholder="Propriétaire" style="max-width:140px"><button class="btn btn-primary btn-sm" onclick="addCheval()">+ Ajouter</button></div></td></tr></tfoot></table></div></div>`;return h;}
+async function addCheval(){const name=document.getElementById('nh-name').value.trim();if(!name){showNotif('Nom obligatoire');return;}const row={id:'h'+Date.now(),name,piquet:document.getElementById('nh-piquet').value,proprietaire:document.getElementById('nh-proprio').value.trim(),obs:'',quota:{},active:true};setSyncing(true);await dbPost('horses',row);HORSES.push(row);setSyncing(false);renderParamsTab('chevaux');showNotif('Ajouté ✓');}
+function editCheval(idx){const x=HORSES[idx];document.getElementById('modal-title').textContent='Modifier le cheval';document.getElementById('modal-subtitle').textContent=x.name;document.getElementById('modal-body').innerHTML=`<div class="form-row-2"><div><label class="form-label">Nom *</label><input class="form-input" id="eh-name" value="${x.name}"></div><div><label class="form-label">Piquet</label><select class="form-select" id="eh-piquet">${PIQUETS.map(p=>`<option value="${p.id}" ${x.piquet===p.id?'selected':''}>${p.label}</option>`).join('')}</select></div></div><div class="form-row"><label class="form-label">Propriétaire</label><input class="form-input" id="eh-proprio" value="${x.proprietaire||''}"></div><div class="form-row"><label class="form-label">Observation permanente</label><textarea class="form-textarea" id="eh-obs">${x.obs||''}</textarea></div><div class="section-divider">Quotas hebdomadaires</div>${ACTIVITY_TYPES.map(at=>`<div style="display:flex;align-items:center;gap:8px;margin-bottom:6px"><span style="font-size:12px;flex:1">${at.label}</span><input type="number" min="0" max="99" value="${x.quota?.[at.id]||''}" placeholder="—" class="form-input" style="width:52px;text-align:center;padding:4px" id="eh-q-${at.id}"><span style="font-size:11px;color:var(--text3)">/sem.</span></div>`).join('')}`;document.getElementById('modal-footer').innerHTML=`<button class="btn btn-secondary" onclick="closeModal()">Annuler</button><button class="btn btn-primary" onclick="saveCheval(${idx})">Enregistrer</button>`;document.getElementById('modal-overlay').classList.remove('hidden');}
+async function saveCheval(idx){const name=document.getElementById('eh-name').value.trim();if(!name){showNotif('Nom obligatoire');return;}const quota={};ACTIVITY_TYPES.forEach(at=>{const v=parseInt(document.getElementById('eh-q-'+at.id)?.value);if(v>0)quota[at.id]=v;});const upd={name,piquet:document.getElementById('eh-piquet').value,proprietaire:document.getElementById('eh-proprio').value.trim(),obs:document.getElementById('eh-obs').value.trim(),quota};setSyncing(true);await dbPatch('horses','id=eq.'+HORSES[idx].id,upd);HORSES[idx]={...HORSES[idx],...upd};setSyncing(false);closeModal();renderParamsTab('chevaux');showNotif('Mis à jour ✓');}
+async function delCheval(idx){if(!confirm(`Supprimer ${HORSES[idx].name} ?`))return;await dbDelete('horses','id=eq.'+HORSES[idx].id);HORSES.splice(idx,1);renderParamsTab('chevaux');showNotif('Supprimé');}
+async function toggleHorse(idx){HORSES[idx].active=!HORSES[idx].active;await dbPatch('horses','id=eq.'+HORSES[idx].id,{active:HORSES[idx].active});renderParamsTab('chevaux');}
+
+function showNotif(msg){const n=document.getElementById('notif');n.textContent=msg;n.classList.add('show');setTimeout(()=>n.classList.remove('show'),2500);}
+
+init();
+</script>
+</body>
+</html>
